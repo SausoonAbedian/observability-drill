@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+.git/
+evidence/
+docs/
+*.md

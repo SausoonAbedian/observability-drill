@@ -1,0 +1,82 @@
+# Local lab only. The SA password and the Grafana login are dev-only values for disposable containers.
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Drill_Dev_Pass1"
+      MSSQL_PID: "Developer"
+    ports:
+      - "127.0.0.1:14330:1433"   # 14330 on the host, so a local SQL Server on 1433 is not affected
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  stub:
+    build: { context: ., dockerfile: src/DownstreamStub/Dockerfile }
+    environment:
+      OTLP_TRACES: http://jaeger:4318/v1/traces
+    ports:
+      - "127.0.0.1:5013:8080"
+
+  vehicle:
+    build: { context: ., dockerfile: src/Vehicle/Dockerfile }
+    environment:
+      # Max Pool Size 5 and Connect Timeout 1 s: when the pool is exhausted, waiters fail fast (drill failure 3).
+      DB: "Server=sql;Database=Drill;User ID=sa;Password=Drill_Dev_Pass1;TrustServerCertificate=true;Max Pool Size=5;Connect Timeout=1"
+      DOWNSTREAM_URL: http://stub:8080
+      OTLP_TRACES: http://jaeger:4318/v1/traces
+      OTLP_METRICS: http://prometheus:9090/api/v1/otlp/v1/metrics
+    ports:
+      - "127.0.0.1:5012:8080"
+    depends_on:
+      sql: { condition: service_healthy }
+      stub: { condition: service_started }
+      jaeger: { condition: service_started }
+      prometheus: { condition: service_started }
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"   # UI and query API; OTLP (4317/4318) stays inside the compose network
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver   # the apps push metrics over OTLP; see README for why not a scrape exporter
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus, jaeger]
+
+  # Steady traffic: started by scripts/load.ps1 and drill.ps1 (profile "load"), not by a plain `up`.
+  loadgen:
+    build: { context: ., dockerfile: tools/LoadGen/Dockerfile }
+    profiles: [load]
+    environment:
+      TARGET_URL: http://vehicle:8080/work
+      RATE: "20"
+    depends_on: [vehicle]
+
+volumes:
+  sqldata:

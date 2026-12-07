@@ -1,0 +1,32 @@
+# Two SYMPTOM alerts on what a caller of /work experiences: failed requests and slow requests.
+# They don't say why; traces, logs and RUNBOOK.md cover that (see docs/adr-001-symptom-alerts.md).
+#
+# Window: 2 minutes, not 5. Shortened so the drill finishes in about 15-20 minutes; the README says so.
+# `for: 30s` means the condition must hold for 30 s (3 evaluations) before the alert fires.
+groups:
+  - name: vehicle-symptoms
+    rules:
+      - alert: VehicleHighErrorRatio
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="vehicle", http_route="/work", http_response_status_code=~"5.."}[2m]))
+            /
+          sum(rate(http_server_request_duration_seconds_count{job="vehicle", http_route="/work"}[2m]))
+            > 0.05
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 5% of /work requests failed over the last 2 minutes"
+          runbook: "RUNBOOK.md#vehiclehigherrorratio"
+
+      - alert: VehicleHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket{job="vehicle", http_route="/work"}[2m]))
+          ) > 2
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "p95 latency of /work above 2 s over the last 2 minutes"
+          runbook: "RUNBOOK.md#vehiclehighlatencyp95"
