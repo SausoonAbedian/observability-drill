@@ -56,7 +56,7 @@ the content. This is a local portfolio lab, not on-call experience.
 - `VehicleHighLatencyP95`: p95 above 2 s.
 
 Each uses a **2-minute window** and must hold for 30 s (`for: 30s`). The plan said 5 minutes. I shortened it so
-the drill finishes in 17 minutes, so these are not 5-minute rules. Causes are found afterwards, from traces,
+the drill finishes in 15–17 minutes, so these are not 5-minute rules. Causes are found afterwards, from traces,
 logs and the runbook. Reasoning: [docs/adr-001-symptom-alerts.md](docs/adr-001-symptom-alerts.md).
 
 **Metrics exporter: OTLP into Prometheus' OTLP receiver.** The OpenTelemetry Prometheus exporter package
@@ -96,7 +96,7 @@ Run the drill:
 .\drill.ps1
 ```
 
-It takes about 17 minutes. It starts the load, runs a 150 s baseline, then runs the three failures. For each
+It takes 15–17 minutes. It starts the load, runs a 150 s baseline, then runs the three failures. For each
 failure it waits up to 5 minutes for the alert, keeps the failure in place for 60 s after the alert fires,
 prints the cause from Jaeger and the logs, then recovers and waits until no alert is left. It writes
 `evidence/drill-output.txt`, `evidence/baseline.txt` and `evidence/trace-log-pair.txt`, and exits 1 if anything
@@ -132,6 +132,10 @@ From [evidence/drill-output.txt](evidence/drill-output.txt) (2026-12-07, 20 requ
 - a few seconds before the ratio over the 2-minute window crosses the threshold.
 
 After each recovery it took 130 s for every alert to clear: the bad minute has to leave the 2-minute window.
+
+A second run from a fresh clone, on a newly built stack, gave the same result: no alert at the baseline, and
+each failure fired exactly its expected alert, after 60 s, 58 s and 60 s
+([evidence/drill-output-rerun.txt](evidence/drill-output-rerun.txt), 15.1 minutes in all).
 
 **About the p95 numbers.** Prometheus estimates p95 from histogram buckets. It assumes requests are spread
 evenly inside a bucket. In failure 2 every request took 3.0 s (the trace shows 3,000 ms), but they all fall in
