@@ -1,0 +1,56 @@
+﻿Drill, 2026-12-07 11:57 local. Load: 20 requests/s to /work (loadgen container).
+Alerts: VehicleHighErrorRatio (5xx > 5%) and VehicleHighLatencyP95 (p95 > 2 s), 2-minute window, for: 30s,
+evaluated every 10 s; metrics pushed every 5 s. Time to detect = from injecting the failure to the alert FIRING.
+
+BASELINE: healthy traffic for 150 s (the 2-minute window plus the 30 s 'for'), alerts checked every 10 s
+  Query ALERTS at the end: 0 series (empty means no alert pending or firing).
+  error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+  RESULT: no alert during the baseline.
+
+FAILURE 1: downstream returns 500
+  expected: VehicleHighErrorRatio only
+  before:   error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+  injected: 12:00:04
+  DETECTED: VehicleHighErrorRatio firing after 56 s
+  during:   error ratio 98.7%, p95 0.02 s, rate 20.0 req/s
+  alerts seen while the failure lasted (117 s): VehicleHighErrorRatio (firing)
+  exactly the expected alert: YES
+  cause, from the telemetry:
+    trace: 20 error traces found (search limit 20); the failing span is the outgoing call 'GET' to http://stub:8080/data, http.response.status_code=500; the server span answered 502 with vehicle.failure.cause=downstream_error
+    log: 2338 error lines with FailureCause=downstream_error, e.g. 'downstream_error: Downstream returned 500' with TraceId 5dde4499461f689ffcce844b05df46c2
+    trace-log pair: log TraceId 5dde4499461f689ffcce844b05df46c2 found in Jaeger with 5 spans (evidence/trace-log-pair.txt)
+  recovered: failure removed; no alert pending or firing 130 s later
+
+FAILURE 2: downstream slows to 3 s
+  expected: VehicleHighLatencyP95 only
+  before:   error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+  injected: 12:04:11
+  DETECTED: VehicleHighLatencyP95 firing after 58 s
+  during:   error ratio 0.0%, p95 4.87 s, rate 20.0 req/s
+  alerts seen while the failure lasted (119 s): VehicleHighLatencyP95 (firing)
+  exactly the expected alert: YES
+  cause, from the telemetry:
+    trace: 20 traces over 2 s found (search limit 20); in trace ed4348ae355b8c4052e56197bfcbb32e the request took 3,000 ms
+      of which: vehicle 'GET' 2,999 ms
+      of which: downstream-stub 'GET /data' 2,999 ms
+      database span 'SELECT dbo.Items' 0.7 ms: the time is in the downstream call, not the database
+    log: 0 error lines (slow requests still succeed, so the logs stay quiet; the trace is the signal)
+  recovered: failure removed; no alert pending or firing 130 s later
+
+FAILURE 3: database connection pool exhaustion (another session locks the table)
+  expected: VehicleHighErrorRatio only
+  before:   error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+  injected: 12:08:21
+  DETECTED: VehicleHighErrorRatio firing after 58 s
+  during:   error ratio 99.6%, p95 1.45 s, rate 20.0 req/s
+  alerts seen while the failure lasted (119 s): VehicleHighErrorRatio (firing)
+  exactly the expected alert: YES
+  cause, from the telemetry:
+    trace: 20 error traces found (search limit 20); failing span 'db connection open (pool)' after 999 ms, exception: Timeout expired.  The timeout period elapsed prior to obtaining a connection from the pool.  This may have occurred because all pooled connections were in use and max pool size was reached.
+    log: 2338 error lines with FailureCause=db_pool_timeout, e.g. 'db_pool_timeout: Database connection pool exhausted: no connection within the timeout' with TraceId 1beade22453d478248a821ef6ff649e9
+    log: 15 error lines with FailureCause=db_error (queries that held a connection, blocked by the lock, until the 30 s command timeout)
+    metric: DB connections in use peaked at 5 of 5 (saturation panel)
+    what tells it apart from failure 1: the failing span is the pool wait and the logs say db_pool_timeout, not a downstream status
+  recovered: failure removed; no alert pending or firing 130 s later
+
+Drill finished in 17.1 minutes. Baseline: no alert. Each failure fired exactly its expected alert.

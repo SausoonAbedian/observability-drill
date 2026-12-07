@@ -1,0 +1,20 @@
+﻿Baseline, 2026-12-07 11:57 local: healthy traffic (20 req/s), stub mode normal, no failure injected.
+Every 10 s: the alerts Prometheus reports as pending or firing (the ALERTS series), and the two symptoms.
+11:57:34  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:57:44  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:57:54  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:04  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:14  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:24  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:34  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:44  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:58:54  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:04  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:14  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:24  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:34  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:44  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+11:59:54  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+12:00:04  alerts: none    error ratio 0.0%, p95 0.02 s, rate 20.0 req/s
+Query ALERTS at the end: 0 series (empty means no alert pending or firing).
+RESULT: no alert during the baseline.

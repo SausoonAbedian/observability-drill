@@ -1,0 +1,13 @@
+﻿One trace id followed from a log line to its trace. Recorded during drill failure 1 (downstream returns 500), 2026-12-07 12:02 local.
+
+Log line (docker compose logs vehicle), copied as written:
+{"Timestamp":"2026-12-07T08:01:02.688Z ","EventId":0,"LogLevel":"Error","Category":"Vehicle","Message":"downstream_error: Downstream returned 500","State":{"FailureCause":"downstream_error","FailureMessage":"Downstream returned 500","{OriginalFormat}":"{FailureCause}: {FailureMessage}"},"Scopes":[{"Message":"SpanId:6a27bf3ab70dab41, TraceId:5dde4499461f689ffcce844b05df46c2","SpanId":"6a27bf3ab70dab41","TraceId":"5dde4499461f689ffcce844b05df46c2"},{"Message":"ConnectionId:0HNQK6JKG8J00","ConnectionId":"0HNQK6JKG8J00"},{"Message":"RequestPath:/work RequestId:0HNQK6JKG8J00:000066B9","RequestId":"0HNQK6JKG8J00:000066B9","RequestPath":"/work"}]}
+
+Trace 5dde4499461f689ffcce844b05df46c2 from the Jaeger API (http://127.0.0.1:16686/api/v3/traces/5dde4499461f689ffcce844b05df46c2), spans in start order:
+  vehicle          GET /work                      1.2 ms  http.status=502  error=True  spanId=6a27bf3ab70dab41
+  vehicle          db connection open (pool)      0.0 ms  http.status=     error=False spanId=e0f9bee27a6abcc9
+  vehicle          SELECT dbo.Items               0.7 ms  http.status=     error=False spanId=9f81988c2c1efe0c
+  vehicle          GET                            0.4 ms  http.status=500  error=True  spanId=26e92f43ba15c7ef
+  downstream-stub  GET /data                      0.1 ms  http.status=500  error=True  spanId=37315aae09d2bb9a
+
+Open it in the UI: http://localhost:16686/trace/5dde4499461f689ffcce844b05df46c2
