@@ -16,7 +16,7 @@ the content. This is a local portfolio lab, not on-call experience.
 - **The cause is in the telemetry, not in the alert.** Failures 1 and 3 fire the same alert. The trace and the
   log tell them apart. In failure 1 the outgoing `GET` to the stub fails with status 500. In failure 3 the
   `db connection open (pool)` span fails after 999 ms with SqlClient's "obtaining a connection from the pool"
-  timeout, and the connections-in-use gauge sits at 5 of 5. [RUNBOOK.md](RUNBOOK.md) is written around that.
+  timeout, and the connections-in-use gauge peaked at 5 of 5. [RUNBOOK.md](RUNBOOK.md) is written around that.
 - **A log line leads to its trace.** Trace id `5dde4499461f689ffcce844b05df46c2` is copied from an error log line
   and found in Jaeger with all 5 spans, the stub's span included:
   [evidence/trace-log-pair.txt](evidence/trace-log-pair.txt).
@@ -43,10 +43,10 @@ the content. This is a local portfolio lab, not on-call experience.
 - **Two things found while building it:**
   - The Vehicle image needs `aspnet:10.0-noble-chiseled-extra`, not the plain chiseled one. SqlClient needs ICU,
     and the plain image runs in globalization-invariant mode, so the service crashed at startup.
-  - Jaeger 2.23 no longer serves the old `/api/traces` query endpoints; they answer 404. `drill.ps1` uses the
-    v3 API (`/api/v3/traces`), which returns OTLP JSON. It also answers 404 "No traces found" for an empty
-    search, and for a trace whose spans have not been exported yet. The drill treats the first as empty and
-    retries the second for a few seconds.
+  - On Jaeger 2.23 the old trace search (`/api/traces?service=...`) and services list (`/api/services`) answered
+    404, so `drill.ps1` uses the v3 API (`/api/v3/traces`) throughout. v3 returns OTLP JSON. It also answers 404
+    "No traces found" for an empty search, and for a trace whose spans have not been exported yet. The drill
+    treats the first as empty and retries the second for a few seconds.
 
 ## Key decision
 
@@ -100,7 +100,8 @@ It takes 15–17 minutes. It starts the load, runs a 150 s baseline, then runs t
 failure it waits up to 5 minutes for the alert, keeps the failure in place for 60 s after the alert fires,
 prints the cause from Jaeger and the logs, then recovers and waits until no alert is left. It writes
 `evidence/drill-output.txt`, `evidence/baseline.txt` and `evidence/trace-log-pair.txt`, and exits 1 if anything
-differed from the table. If it stops on an error, it resets the stub and stops the load.
+differed from the table. If it stops on an error, it resets the stub and stops the load (checked by running it with the stack down).
+It does not release a failure-3 table lock; that lock ends by itself within 6 minutes (see Troubleshooting).
 
 For traffic without the drill, run `.\scripts\load.ps1` (start) and `.\scripts\load.ps1 -Stop`.
 
@@ -122,7 +123,7 @@ From [evidence/drill-output.txt](evidence/drill-output.txt) (2026-12-07, 20 requ
 | Baseline, 150 s | none | n/a | none | errors 0.0%, p95 0.02 s | n/a |
 | 1. Downstream 500 | `VehicleHighErrorRatio` | 56 s | none | errors 98.7%, p95 0.02 s | span `GET http://stub:8080/data` status 500; logs `FailureCause=downstream_error` |
 | 2. Downstream 3 s | `VehicleHighLatencyP95` | 58 s | none | errors 0.0%, p95 4.87 s (estimated) | 2,999 of 3,000 ms in the outgoing `GET`; database span 0.7 ms; no error logs |
-| 3. Pool exhaustion | `VehicleHighErrorRatio` | 58 s | none | errors 99.6%, p95 1.45 s (estimated) | span `db connection open (pool)` fails after 999 ms (pool timeout); logs `FailureCause=db_pool_timeout`; connections in use 5 of 5 |
+| 3. Pool exhaustion | `VehicleHighErrorRatio` | 58 s | none | errors 99.6%, p95 1.45 s (estimated) | span `db connection open (pool)` fails after 999 ms (pool timeout); logs `FailureCause=db_pool_timeout`; connections in use peaked at 5 of 5 |
 
 "Time to detect" runs from injecting the failure until the alert is **firing**. Most of the 56–58 s is by design:
 
@@ -221,7 +222,8 @@ emulation; that is untested.
   more, or stop other stacks.
 - **Port 3000, 5012, 5013, 9090, 14330 or 16686 in use:** change the host side of the port in
   `docker-compose.yml`. SQL is on 14330, so a local SQL Server on 1433 is not affected.
-- **Jaeger API calls answer 404:** Jaeger 2.x serves queries under `/api/v3/`.
+- **Jaeger API calls answer 404:** on 2.23 the old search endpoints answered 404; use `/api/v3/traces` and
+  `/api/v3/services`. A v3 404 "No traces found" just means the search matched nothing (yet).
 - **The drill reports an alert at the baseline:** an earlier failure is still inside the 2-minute window. The
   drill waits for alerts to clear before the baseline; if you injected something by hand, wait 2–3 minutes.
 - **Failure 3 stays in place:** the lock runs for at most 6 minutes. To end it early, run the kill statement
